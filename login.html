@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in · ORapheal College</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+</head>
+<body class="font-body text-ink bg-page min-h-screen flex flex-col">
+
+<header class="flex items-center justify-between bg-white border-b border-slate-200 px-4 md:px-12 py-4">
+  <a href="index.html" class="flex items-center gap-2.5 font-head font-extrabold text-lg text-brand">
+    <span class="grid place-items-center w-9 h-9 rounded-xl bg-brand text-gold">O</span>ORapheal College
+  </a>
+  <a href="signup.html" class="px-4 py-2 rounded-xl border-[1.5px] border-brand text-brand font-semibold bg-white">Sign up</a>
+</header>
+
+<main class="m-auto w-full max-w-[472px] p-4">
+  <div class="bg-white rounded-2xl p-6 shadow-sm">
+    <h1 class="font-head font-extrabold text-2xl">Welcome back</h1>
+    <p class="text-slate-600 mt-1 mb-5">Log in to see your results, fees and timetable.</p>
+    <div id="msg" role="alert" class="hidden mb-4 rounded-xl px-4 py-3 text-sm"></div>
+    <form id="f">
+      <label for="email" class="text-sm font-semibold">Email address</label>
+      <input id="email" type="email" required autocomplete="email" placeholder="you@example.com" class="block w-full mt-1.5 mb-4 px-3.5 py-3 rounded-xl border border-slate-300 bg-white">
+      <label for="pw" class="text-sm font-semibold">Password</label>
+      <input id="pw" type="password" required autocomplete="current-password" placeholder="Enter your password" class="block w-full mt-1.5 mb-2 px-3.5 py-3 rounded-xl border border-slate-300 bg-white">
+      <div class="text-right mb-4"><button type="button" id="forgot" class="text-brand font-semibold text-sm">Forgot password?</button></div>
+      <button id="go" class="w-full py-3 rounded-xl bg-brand text-white font-semibold">Log in</button>
+    </form>
+    <p class="text-center text-slate-600 mt-5">New student? <a href="signup.html" class="text-brand font-semibold">Sign up</a></p>
+  </div>
+</main>
+
+<script>
+skipIfLoggedIn();
+const msg = (t, ok) => { const m = document.getElementById('msg'); m.textContent = t; m.className = 'mb-4 rounded-xl px-4 py-3 text-sm ' + (ok ? 'bg-[#EAF0FF] text-brand' : 'bg-[#FBF1D3] text-[#6B4E00]'); };
+
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault();
+  const go = document.getElementById('go'); go.disabled = true; go.textContent = 'Logging in…';
+  const { error } = await sb.auth.signInWithPassword({ email: email.value.trim(), password: pw.value });
+  if (error) {
+    go.disabled = false; go.textContent = 'Log in';
+    msg(/confirm/i.test(error.message) ? 'Please confirm your email first, using the link we sent you.' : 'Wrong email or password. Please try again.');
+    return;
+  }
+  location.href = 'portal.html';
+};
+
+document.getElementById('forgot').onclick = async () => {
+  const to = email.value.trim() || prompt('Enter the email you used to sign up:');
+  if (!to) return;
+  const { error } = await sb.auth.resetPasswordForEmail(to.trim(), { redirectTo: location.origin + location.pathname.replace('login.html', 'login.html') });
+  msg(error ? 'We could not send the reset link. Please try again.' : 'If that email has an account, a reset link is on its way.', !error);
+};
+</script>
+</body>
+</html>

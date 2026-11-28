@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign up · ORapheal College</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+</head>
+<body class="font-body text-ink bg-page min-h-screen flex flex-col">
+
+<header class="flex items-center justify-between bg-white border-b border-slate-200 px-4 md:px-12 py-4">
+  <a href="index.html" class="flex items-center gap-2.5 font-head font-extrabold text-lg text-brand">
+    <span class="grid place-items-center w-9 h-9 rounded-xl bg-brand text-gold">O</span>ORapheal College
+  </a>
+  <a href="login.html" class="px-4 py-2 rounded-xl border-[1.5px] border-brand text-brand font-semibold bg-white">Log in</a>
+</header>
+
+<main class="m-auto w-full max-w-[472px] p-4">
+  <div class="bg-white rounded-2xl p-6 shadow-sm">
+    <h1 class="font-head font-extrabold text-2xl">Create your account</h1>
+    <p class="text-slate-600 mt-1 mb-5">Use the admission number on your admission letter.</p>
+    <div id="msg" role="alert" class="hidden mb-4 rounded-xl px-4 py-3 text-sm"></div>
+    <form id="f" class="space-y-4">
+      <div><label for="fullname" class="text-sm font-semibold">Full name</label>
+        <input id="fullname" required autocomplete="name" placeholder="Adaeze Okonkwo" class="block w-full mt-1.5 px-3.5 py-3 rounded-xl border border-slate-300 bg-white"></div>
+      <div><label for="adm" class="text-sm font-semibold">Admission number</label>
+        <input id="adm" required placeholder="ORC/2023/0147" class="block w-full mt-1.5 px-3.5 py-3 rounded-xl border border-slate-300 bg-white"></div>
+      <div><label for="cls" class="text-sm font-semibold">Class</label>
+        <select id="cls" required class="block w-full mt-1.5 px-3.5 py-3 rounded-xl border border-slate-300 bg-white">
+          <option value="">Choose your class</option>
+          <!-- values match the ids of the classes table (JSS1 = 1 ... SS3 = 6) -->
+          <option value="1">JSS1</option><option value="2">JSS2</option><option value="3">JSS3</option>
+          <option value="4">SS1</option><option value="5">SS2</option><option value="6">SS3</option>
+        </select></div>
+      <div><label for="ph" class="text-sm font-semibold">Parent phone</label>
+        <input id="ph" type="tel" required autocomplete="tel" placeholder="0803 456 7821" class="block w-full mt-1.5 px-3.5 py-3 rounded-xl border border-slate-300 bg-white"></div>
+      <div><label for="email" class="text-sm font-semibold">Email address</label>
+        <input id="email" type="email" required autocomplete="email" placeholder="you@example.com" class="block w-full mt-1.5 px-3.5 py-3 rounded-xl border border-slate-300 bg-white"></div>
+      <div><label for="pw" class="text-sm font-semibold">Password</label>
+        <input id="pw" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters" class="block w-full mt-1.5 px-3.5 py-3 rounded-xl border border-slate-300 bg-white"></div>
+      <button id="go" class="w-full py-3 rounded-xl bg-brand text-white font-semibold">Sign up</button>
+    </form>
+    <p class="text-center text-slate-600 mt-5">Already have an account? <a href="login.html" class="text-brand font-semibold">Log in</a></p>
+  </div>
+</main>
+
+<script>
+skipIfLoggedIn();
+const msg = (t, ok) => { const m = document.getElementById('msg'); m.textContent = t; m.className = 'mb-4 rounded-xl px-4 py-3 text-sm ' + (ok ? 'bg-[#EAF0FF] text-brand' : 'bg-[#FBF1D3] text-[#6B4E00]'); m.scrollIntoView({ block: 'nearest' }); };
+
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault();
+  const go = document.getElementById('go'); go.disabled = true; go.textContent = 'Creating account…';
+  const { data, error } = await sb.auth.signUp({
+    email: email.value.trim(),
+    password: pw.value,
+    options: { data: {
+      full_name: fullname.value.trim(),
+      admission_number: adm.value.trim(),
+      parent_phone: ph.value.trim(),
+      class_id: cls.value
+    } }
+  });
+  if (error) {
+    go.disabled = false; go.textContent = 'Sign up';
+    msg('We could not create your account. The email or admission number may already be registered. If not, check your details and try again.');
+    return;
+  }
+  if (data.session) { location.href = 'portal.html'; return; }
+  document.getElementById('f').reset(); go.disabled = false; go.textContent = 'Sign up';
+  msg('Account created. Check your email to confirm it, then log in.', true);
+};
+</script>
+</body>
+</html>

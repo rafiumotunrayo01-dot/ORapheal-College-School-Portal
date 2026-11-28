@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Student portal · ORapheal College</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+</head>
+<body class="font-body text-ink bg-page min-h-screen">
+
+<div class="md:flex min-h-screen">
+  <!-- Side menu (desktop) -->
+  <aside id="side" class="hidden md:flex flex-col w-64 flex-none bg-white border-r border-slate-200 p-4 gap-1 sticky top-0 h-screen"></aside>
+  <div class="flex-1 min-w-0 pb-24 md:pb-0">
+    <!-- Top bar (phone) -->
+    <header id="top" class="md:hidden sticky top-0 z-10 flex items-center gap-1 bg-white border-b border-slate-200 px-4 py-3"></header>
+    <main id="view" class="p-4 md:p-10 max-w-5xl space-y-5"><p class="text-slate-600">Loading…</p></main>
+  </div>
+</div>
+<!-- Bottom menu (phone) -->
+<nav id="bnav" class="md:hidden fixed bottom-0 inset-x-0 z-10 flex gap-0.5 bg-white border-t border-slate-200 px-2 pt-2 pb-3"></nav>
+
+<script>
+const NAV = [['dashboard','Dashboard','Home'],['results','Results','Results'],['attendance','Attendance','Attendance'],['fees','Fees','Fees'],['timetable','Timetable','Timetable'],['announcements','Announcements'],['profile','Profile']];
+const SH = 'shadow-[0_1px_2px_rgba(15,23,42,.06),0_6px_18px_rgba(15,23,42,.05)]';
+const TR = { First: 1, Second: 2, Third: 3 };
+const key = r => r.session + TR[r.term];
+const lbl = r => `${r.term} Term, ${r.session}`;
+const $ = id => document.getElementById(id);
+const set = h => $('view').innerHTML = h;
+const card = (h, c = '') => `<div class="bg-white rounded-2xl p-5 ${SH} ${c}">${h}</div>`;
+const empty = t => card(`<p class="text-center text-slate-600 py-8">${t}</p>`);
+const head = (t, s) => `<div><h1 class="font-head font-extrabold text-2xl">${t}</h1><p class="text-slate-600">${s}</p></div>`;
+const stat = (k, v, s, c = '') => card(`<div class="text-xs font-medium text-slate-600">${k}</div><div class="font-head font-extrabold text-2xl md:text-3xl my-0.5">${v}</div><div class="text-sm text-slate-600">${s}</div>`, c);
+const tag = t => `<span class="inline-block rounded-full bg-[#FBF1D3] text-[#6B4E00] px-3 py-0.5 text-xs font-semibold">${t}</span>`;
+const gr = g => `<span class="inline-block min-w-7 text-center rounded-lg bg-[#EAF0FF] text-brand font-bold px-1.5 py-0.5">${g}</span>`;
+const th = 'px-2 md:px-3 py-2.5 text-left text-xs font-semibold text-slate-600 bg-slate-100';
+const td = 'px-2 md:px-3 py-3 border-t border-slate-200 text-xs md:text-sm';
+const bal = f => Math.round((Number(f.amount_due) - Number(f.amount_paid)) * 100) / 100;
+const ann = x => `<div class="py-3 border-t first:border-0 border-slate-200"><div class="text-xs text-slate-600">${fdate(x.created_at)}</div><h3 class="font-head font-bold">${esc(x.title)}</h3><p class="text-slate-600">${esc(x.body)}</p></div>`;
+
+async function q(t, sel, f) {
+  let r = sb.from(t).select(sel); if (f) r = f(r);
+  const { data, error } = await r; if (error) throw error; return data || [];
+}
+const own = (t, sel = '*') => q(t, sel, r => r.eq('student_id', U.id));
+async function logout() { await sb.auth.signOut(); location.replace('login.html'); }
+
+let U, P, cls, ini;
+const V = {};
+
+V.dashboard = async () => {
+  const [f, r, a, n] = await Promise.all([own('fees'), own('results'), own('attendance', 'status'), q('announcements', '*', x => x.order('created_at', { ascending: false }).limit(3))]);
+  const cur = [...f, ...r].sort((x, y) => key(y).localeCompare(key(x)))[0];
+  const rs = cur ? r.filter(x => key(x) == key(cur)) : [];
+  const avg = rs.length ? rs.reduce((s, x) => s + Number(x.ca_score) + Number(x.exam_score), 0) / rs.length : null;
+  const fr = cur && f.find(x => key(x) == key(cur));
+  const pre = a.filter(x => x.status == 'present').length;
+  set(
+    card(`<div class="text-xs text-[#DCE6FF]">${cur ? lbl(cur) : 'No term yet'}</div><h1 class="font-head font-extrabold text-2xl">Welcome back, ${esc(P.full_name)}</h1><div>${esc(cls)}${P.admission_number ? ' · Admission no. ' + esc(P.admission_number) : ''}</div>`, '!bg-brand text-white border-b-4 border-gold') +
+    `<div class="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">` +
+      stat('Attendance', a.length ? Math.round(pre / a.length * 100) + '%' : '—', a.length ? `${pre} of ${a.length} days` : 'No records yet') +
+      stat('Fees balance', fr ? naira(bal(fr)) : '—', fr ? (bal(fr) > 0 ? 'Still to pay' : 'Fully paid') : 'No fees yet') +
+      stat('Subjects', rs.length || '—', rs.length ? 'This term' : 'No results yet') +
+      stat('Average score', avg === null ? '—' : avg.toFixed(1) + '%', avg === null ? 'No results yet' : 'Grade ' + grade(avg)) +
+    `</div>` +
+    card(`<div class="flex justify-between items-center"><h2 class="font-head font-bold">Latest announcements</h2><a href="#announcements" class="text-brand font-semibold">See all</a></div>` + (n.length ? n.map(ann).join('') : '<p class="text-slate-600 py-4">No announcements yet.</p>'))
+  );
+};
+
+V.results = async () => {
+  const r = await q('results', '*,subjects(name)', x => x.eq('student_id', U.id));
+  const h = head('Results', 'Your scores for each term');
+  if (!r.length) return set(h + empty('No results published yet.'));
+  const T = {}; r.forEach(x => T[key(x)] = x);
+  const ks = Object.keys(T).sort().reverse();
+  set(h + card(`<label for="term" class="text-sm font-semibold">Term</label><select id="term" class="block mt-1.5 w-full md:max-w-xs px-3.5 py-3 rounded-xl border border-slate-300 bg-white">${ks.map(k => `<option value="${k}">${lbl(T[k])}</option>`).join('')}</select>`) + '<div id="rt" class="space-y-5"></div>');
+  const draw = k => {
+    const rows = r.filter(x => key(x) == k).sort((a, b) => (a.subjects?.name || '').localeCompare(b.subjects?.name || ''));
+    const tots = rows.map(x => Number(x.ca_score) + Number(x.exam_score));
+    const sum = tots.reduce((s, t) => s + t, 0), avg = sum / tots.length, best = rows[tots.indexOf(Math.max(...tots))];
+    $('rt').innerHTML =
+      `<div class="hidden md:grid grid-cols-3 gap-4">` + stat('Term average', avg.toFixed(1) + '%', 'Grade ' + grade(avg)) + stat('Total score', `${sum} / ${rows.length * 100}`, rows.length + ' subjects') + stat('Best subject', esc(best.subjects?.name || ''), Math.max(...tots) + ' / 100') + `</div>` +
+      card(`<div class="overflow-x-auto"><table class="w-full"><thead><tr><th class="${th}">Subject</th><th class="${th}">CA (40)</th><th class="${th}">Exam (60)</th><th class="${th}">Total</th><th class="${th}">Grade</th></tr></thead><tbody>` +
+        rows.map((x, i) => `<tr><td class="${td}">${esc(x.subjects?.name)}</td><td class="${td}">${Number(x.ca_score)}</td><td class="${td}">${Number(x.exam_score)}</td><td class="${td} font-bold">${tots[i]}</td><td class="${td}">${gr(grade(tots[i]))}</td></tr>`).join('') +
+        `<tr><td class="${td} font-bold" colspan="3">Term average</td><td class="${td} font-bold">${avg.toFixed(1)}</td><td class="${td}">${gr(grade(avg))}</td></tr></tbody></table></div>`);
+  };
+  $('term').onchange = e => draw(e.target.value);
+  draw(ks[0]);
+};
+
+V.attendance = async () => {
+  const a = await own('attendance', 'date,status'), h = head('Attendance', 'Your days present and absent');
+  if (!a.length) return set(h + empty('No attendance recorded yet.'));
+  const pre = a.filter(x => x.status == 'present').length, ab = a.length - pre, map = {};
+  a.forEach(x => map[x.date] = x.status);
+  const [y, m] = a.map(x => x.date).sort().pop().split('-').map(Number);
+  let cells = '', first = true;
+  for (let d = 1, n = new Date(y, m, 0).getDate(); d <= n; d++) {
+    const w = new Date(y, m - 1, d).getDay(); if (w == 0 || w == 6) continue;
+    if (first) { cells += '<div></div>'.repeat(w - 1); first = false; }
+    const s = map[`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`];
+    const c = s == 'present' ? 'bg-[#EAF0FF] text-brand' : s == 'absent' ? 'bg-[#FBF1D3] text-[#6B4E00]' : 'bg-slate-100 text-slate-600';
+    cells += `<div class="rounded-xl py-2 text-center font-semibold leading-tight ${c}">${d}<small class="block font-medium text-[10px]">${s == 'present' ? 'Present' : s == 'absent' ? 'Absent' : '–'}</small></div>`;
+  }
+  set(h + `<div class="grid grid-cols-3 gap-2 md:gap-4">` + stat('Days present', pre, 'recorded') + stat('Days absent', ab, 'recorded') + stat('Attendance', Math.round(pre / a.length * 100) + '%', `of ${a.length} days`) + `</div>` +
+    card(`<h2 class="font-head font-bold mb-3">${new Date(y, m - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h2><div class="grid grid-cols-5 gap-1.5 md:gap-2">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map(d => `<div class="text-center text-xs text-slate-600">${d}</div>`).join('')}${cells}</div>`));
+};
+
+V.fees = async () => {
+  const f = (await own('fees')).sort((a, b) => key(b).localeCompare(key(a))), h = head('Fees', 'Your school fees and payments');
+  if (!f.length) return set(h + empty('No fees recorded yet.'));
+  const c = f[0];
+  set(h + `<p class="text-sm text-slate-600">${lbl(c)}</p><div class="grid md:grid-cols-3 gap-3 md:gap-4">` +
+    stat('Amount due', naira(c.amount_due), 'Fees for the term') + stat('Amount paid', naira(c.amount_paid), 'Paid so far') + stat('Balance', naira(bal(c)), bal(c) > 0 ? 'Still to pay' : 'Fully paid', 'border-b-4 border-gold') + `</div>` +
+    card(`<h2 class="font-head font-bold mb-3">Fees by term</h2><div class="overflow-x-auto"><table class="w-full"><thead><tr><th class="${th}">Term</th><th class="${th} text-right">Due</th><th class="${th} text-right">Paid</th><th class="${th} text-right">Balance</th></tr></thead><tbody>` +
+      f.map(x => `<tr><td class="${td}">${lbl(x)}</td><td class="${td} text-right">${naira(x.amount_due)}</td><td class="${td} text-right">${naira(x.amount_paid)}</td><td class="${td} text-right font-bold">${naira(bal(x))}</td></tr>`).join('') + `</tbody></table></div>`) +
+    card('<b>How to pay</b><div>Pay at the school bursary or by bank transfer. Online payment is coming soon.</div>', '!bg-[#FBF1D3]'));
+};
+
+V.timetable = async () => {
+  const h = head('Timetable', `${esc(cls)} · weekly classes`);
+  if (!P.class_id) return set(h + empty('You have not been placed in a class yet. Please contact the school office.'));
+  const t = await q('timetable', 'day,period,subjects(name)', x => x.eq('class_id', P.class_id));
+  if (!t.length) return set(h + empty('Your timetable has not been published yet.'));
+  const D = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], pp = [...new Set(t.map(x => x.period))].sort((a, b) => a - b);
+  const at = (d, p) => esc(t.find(x => x.day == d && x.period == p)?.subjects?.name || '–');
+  const today = D[new Date().getDay() - 1] || 'Monday'; let sel = today;
+  const draw = () => {
+    const tabs = `<div class="flex gap-1.5 md:hidden">${D.map(d => `<button data-d="${d}" class="flex-1 py-2.5 rounded-xl border text-sm font-semibold ${d == sel ? 'bg-brand text-white border-brand' : 'bg-white text-slate-600 border-slate-200'}">${d.slice(0, 3)}</button>`).join('')}</div>`;
+    const list = `<div class="md:hidden">${card(pp.map(p => `<div class="py-3 border-t first:border-0 border-slate-200"><div class="text-xs text-slate-600">Period ${p}</div><div class="font-head font-bold">${at(sel, p)}</div></div>`).join(''))}</div>`;
+    const grid = `<div class="hidden md:block">${card(`<div class="overflow-x-auto"><table class="w-full"><thead><tr><th class="${th}">Period</th>${D.map(d => `<th class="${th}">${d.slice(0, 3)}${d == today ? ' · Today' : ''}</th>`).join('')}</tr></thead><tbody>${pp.map(p => `<tr><td class="${td} text-slate-600">${p}</td>${D.map(d => `<td class="${td} ${d == today ? 'bg-[#FEF9E7]' : ''}">${at(d, p)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`)}</div>`;
+    set(h + tabs + list + grid);
+    $('view').querySelectorAll('[data-d]').forEach(b => b.onclick = () => { sel = b.dataset.d; draw(); });
+  };
+  draw();
+};
+
+V.announcements = async () => {
+  const n = await q('announcements', '*', x => x.order('created_at', { ascending: false }));
+  set(head('Announcements', 'Notices from the school office') + (n.length ? card(n.map(ann).join('')) : empty('No announcements yet.')));
+};
+
+V.profile = async () => {
+  const rows = [['Full name', P.full_name], ['Admission number', P.admission_number || '—'], ['Class', cls], ['Parent phone', P.parent_phone || '—'], ['Email', U.email]];
+  set(head('Profile', 'Your details on record') +
+    card(`<div class="flex items-center gap-4"><div class="grid place-items-center w-[72px] h-[72px] rounded-full bg-gold text-ink text-2xl font-bold">${ini}</div><div><h2 class="font-head font-bold text-xl">${esc(P.full_name)}</h2>${tag(esc(cls) + ' · Student')}</div></div>`) +
+    card(`<div class="grid md:grid-cols-2 gap-6">${rows.map(([k, v]) => `<div><div class="text-xs font-medium text-slate-600">${k}</div><div class="font-semibold">${esc(v)}</div></div>`).join('')}</div>`) +
+    card('To correct any detail, please contact the school office.', '!bg-[#FBF1D3]'));
+};
+
+function nav(cur) {
+  const on = 'bg-[#EAF0FF] text-brand font-semibold';
+  $('side').innerHTML = `<div class="flex items-center gap-2.5 font-head font-extrabold text-lg text-brand mx-1.5 mb-6"><span class="grid place-items-center w-9 h-9 rounded-xl bg-brand text-gold">O</span>ORapheal College</div>` +
+    NAV.map(([k, t]) => `<a href="#${k}" class="px-3.5 py-2.5 rounded-xl ${k == cur ? on : 'text-slate-600 font-medium'}">${t}</a>`).join('') +
+    `<button onclick="logout()" class="px-3.5 py-2.5 rounded-xl text-left text-slate-600 font-medium">Log out</button>` +
+    `<div class="mt-auto p-3.5 rounded-xl bg-slate-100 text-sm"><b>${esc(P.full_name)}</b><br><span class="text-slate-600">${esc(cls)} · Student</span></div>`;
+  $('top').innerHTML = `<span class="flex items-center gap-2 font-head font-extrabold text-brand mr-auto"><span class="grid place-items-center w-8 h-8 rounded-lg bg-brand text-gold">O</span>ORapheal</span>` +
+    `<a href="#announcements" class="px-2.5 py-1.5 rounded-lg text-sm ${cur == 'announcements' ? on : 'text-slate-600'}">Notices</a>` +
+    `<button onclick="logout()" class="px-2.5 py-1.5 text-sm text-slate-600">Log out</button>` +
+    `<a href="#profile" aria-label="Profile" class="grid place-items-center w-9 h-9 rounded-full bg-gold text-ink font-bold ${cur == 'profile' ? 'ring-2 ring-brand ring-offset-2' : ''}">${ini}</a>`;
+  $('bnav').innerHTML = NAV.slice(0, 5).map(([k, t, s]) => `<a href="#${k}" class="flex-1 text-center text-[11px] py-2.5 rounded-xl ${k == cur ? on : 'text-slate-600'}">${s}</a>`).join('');
+}
+
+async function route() {
+  const h = location.hash.slice(1), v = V[h] ? h : 'dashboard';
+  nav(v); set('<p class="text-slate-600">Loading…</p>');
+  try { await V[v](); } catch (e) { console.error(e); set(empty('Something went wrong. Please refresh the page and try again.')); }
+}
+
+(async () => {
+  U = await requireUser(); if (!U) return;
+  try { P = (await q('profiles', 'full_name,admission_number,parent_phone,class_id,classes(name)', x => x.eq('id', U.id)))[0]; } catch (e) { console.error(e); }
+  P = P || { full_name: U.user_metadata?.full_name || 'Student' };
+  cls = P.classes?.name || 'No class yet';
+  ini = P.full_name.split(' ').filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() || 'S';
+  sb.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT') location.replace('login.html'); });
+  addEventListener('hashchange', route);
+  route();
+})();
+</script>
+</body>
+</html>

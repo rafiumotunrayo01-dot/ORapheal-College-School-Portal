@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORapheal College</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="config.js"></script>
+</head>
+<body class="font-body text-ink bg-page min-h-screen flex flex-col">
+
+<header class="flex items-center justify-between bg-white border-b border-slate-200 px-4 md:px-12 py-4">
+  <a href="index.html" class="flex items-center gap-2.5 font-head font-extrabold text-lg text-brand">
+    <span class="grid place-items-center w-9 h-9 rounded-xl bg-brand text-gold">O</span>ORapheal College
+  </a>
+  <div class="flex gap-2.5">
+    <a href="login.html" class="px-4 py-2 rounded-xl border-[1.5px] border-brand text-brand font-semibold bg-white">Log in</a>
+    <a href="signup.html" class="hidden md:inline-block px-4 py-2 rounded-xl border-[1.5px] border-brand bg-brand text-white font-semibold">Sign up</a>
+  </div>
+</header>
+
+<section class="grid md:grid-cols-[1.1fr_.9fr] gap-8 md:gap-12 items-center px-4 md:px-12 py-8 md:py-16">
+  <div>
+    <span class="inline-block rounded-full bg-[#FBF1D3] text-[#6B4E00] px-3 py-0.5 text-xs font-semibold">JSS 1 – SS 3</span>
+    <h1 class="font-head font-extrabold text-3xl md:text-5xl leading-tight my-4">Welcome to ORapheal College</h1>
+    <p class="text-slate-600 text-[17px] mb-6">Your school portal for results, attendance, fees and timetable, all in one safe place.</p>
+    <div class="flex flex-wrap gap-3">
+      <a href="login.html" class="px-6 py-3 rounded-xl bg-brand text-white font-semibold border-[1.5px] border-brand">Log in</a>
+      <a href="signup.html" class="px-6 py-3 rounded-xl bg-white text-brand font-semibold border-[1.5px] border-brand">Sign up</a>
+    </div>
+  </div>
+  <div class="hidden md:block rounded-2xl bg-brand text-white p-5 border-b-4 border-gold shadow-lg">
+    <div class="text-xs text-[#DCE6FF]">Sample preview of your dashboard</div>
+    <div class="grid grid-cols-2 gap-4 mt-3">
+      <div><div class="font-head font-extrabold text-3xl">70.7%</div><div class="text-xs text-[#DCE6FF]">Term average</div></div>
+      <div><div class="font-head font-extrabold text-3xl">94%</div><div class="text-xs text-[#DCE6FF]">Attendance</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="px-4 md:px-12 pb-8">
+  <div class="grid md:grid-cols-3 gap-4">
+    <div class="bg-white rounded-2xl p-5 shadow-sm"><div class="w-9 h-1 rounded bg-gold mb-3"></div><h3 class="font-head font-bold">See your results</h3><p class="text-slate-600">Termly CA, exam scores and grades, clear and easy to read.</p></div>
+    <div class="bg-white rounded-2xl p-5 shadow-sm"><div class="w-9 h-1 rounded bg-gold mb-3"></div><h3 class="font-head font-bold">Track fees and attendance</h3><p class="text-slate-600">See what you have paid, what is left, and your days present.</p></div>
+    <div class="bg-white rounded-2xl p-5 shadow-sm"><div class="w-9 h-1 rounded bg-gold mb-3"></div><h3 class="font-head font-bold">Never miss a notice</h3><p class="text-slate-600">School announcements and your class timetable, always up to date.</p></div>
+  </div>
+</section>
+
+<section class="px-4 md:px-12 pt-4 pb-12">
+  <h2 class="font-head font-extrabold text-2xl md:text-3xl">What you can do on the portal</h2>
+  <p class="text-slate-600 mt-1 mb-6">Everything a student needs, in one safe place.</p>
+  <div class="grid md:grid-cols-4 gap-4" id="cards"></div>
+</section>
+
+<footer class="mt-auto bg-ink text-slate-300 px-4 md:px-12 pt-10">
+  <div class="grid grid-cols-2 md:grid-cols-[1.6fr_1fr_1fr_1.3fr] gap-8">
+    <div class="col-span-2 md:col-span-1">
+      <div class="flex items-center gap-2.5 font-head font-extrabold text-lg text-white mb-3"><span class="grid place-items-center w-9 h-9 rounded-xl bg-brand text-gold">O</span>ORapheal College</div>
+      <p>A private secondary school for JSS 1 to SS 3.</p>
+    </div>
+    <div><h3 class="font-head font-bold text-white text-sm mb-2">Portal</h3>
+      <a class="block py-0.5 text-slate-200" href="login.html">Log in</a><a class="block py-0.5 text-slate-200" href="signup.html">Sign up</a></div>
+    <div><h3 class="font-head font-bold text-white text-sm mb-2">Explore</h3>
+      <a class="block py-0.5 text-slate-200" href="login.html">Results</a><a class="block py-0.5 text-slate-200" href="login.html">Fees</a><a class="block py-0.5 text-slate-200" href="login.html">Timetable</a><a class="block py-0.5 text-slate-200" href="login.html">Announcements</a></div>
+    <div class="col-span-2 md:col-span-1"><h3 class="font-head font-bold text-white text-sm mb-2">Contact</h3>
+      <div>[School address]</div><div>[School phone]</div><div>[School email]</div></div>
+  </div>
+  <div class="mt-8 border-t border-slate-700 py-4 text-xs text-slate-400 flex justify-between gap-3">
+    <span>© 2026 ORapheal College. All rights reserved.</span><span>Student portal</span>
+  </div>
+</footer>
+
+<script>
+const icon = p => `<div class="grid place-items-center w-11 h-11 rounded-xl bg-[#EAF0FF] text-brand border-b-[3px] border-gold mb-3"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg></div>`;
+const cards = [
+  ['<path d="M5 20V10M12 20V4M19 20v-7"/>', 'Results every term', 'See CA, exam scores, totals and grades for every subject, term by term.'],
+  ['<path d="M4 6h16v14H4zM8 3v4M16 3v4M9 14l2 2 4-4"/>', 'Attendance and fees', 'Check your days present and absent, and see what you have paid and what is left.'],
+  ['<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 'Timetable', 'Open your class timetable for the week, Monday to Friday.'],
+  ['<path d="M6 16v-5a6 6 0 0112 0v5l2 2H4zM10 21h4"/>', 'School notices', 'Read announcements and important dates as soon as they are posted.']
+];
+document.getElementById('cards').innerHTML = cards.map(c => `<div class="bg-white rounded-2xl p-5 shadow-sm">${icon(c[0])}<h3 class="font-head font-bold">${c[1]}</h3><p class="text-slate-600 mt-1.5">${c[2]}</p></div>`).join('');
+</script>
+</body>
+</html>
