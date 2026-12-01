@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teacher portal · ORapheal College</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+</head>
+<body class="font-body text-ink bg-page min-h-screen">
+<script>
+(async () => {
+  const { $, card, empty, head, stat, tag, gr, TH, TD, INP, btn, set, q } = UI;
+  const U = await requireRole('teacher'); if (!U) return;
+
+  // Who am I, and which classes and subjects do I teach? (rows in teacher_assignments)
+  let me, A = [], aerr = '';
+  try { me = (await q('profiles', 'full_name', x => x.eq('id', U.id)))[0]; } catch (e) { console.error(e); }
+  try { A = await q('teacher_assignments', 'class_id,subject_id,classes(name),subjects(name)', x => x.eq('teacher_id', U.id)); } catch (e) { aerr = e.message; }
+  const name = me?.full_name || 'Teacher';
+  const CL = [...new Map(A.map(a => [a.class_id, { id: a.class_id, name: a.classes?.name || '' }])).values()].sort((a, b) => a.name.localeCompare(b.name));
+  const subs = cid => A.filter(a => a.class_id == cid).map(a => ({ id: a.subject_id, name: a.subjects?.name || '' }));
+  const today = () => new Date().toLocaleDateString('en-CA');
+  const none = () => empty(aerr ? 'We could not load your classes: ' + esc(aerr) : 'You have not been assigned any classes yet. Please ask the school office.');
+  const opts = (L, v) => L.map(x => `<option value="${esc(x.id)}"${x.id == v ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  const lab = (t, f) => `<label class="text-xs font-medium text-slate-600">${t}${f}</label>`;
+  const pick = (id, body, fn) => `<select id="${id}" onchange="${fn}" class="${INP}">${body}</select>`;
+  const V = {}, T = {};
+  window.T = T;
+
+  // ---------- Dashboard ----------
+  V.dashboard = async () => {
+    const nSub = new Set(A.map(a => a.subject_id)).size;
+    const hero = card(`<div class="text-xs text-[#DCE6FF]">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · ${TERM.term} Term, ${TERM.session}</div><h1 class="font-head font-extrabold text-2xl">Welcome, ${esc(name)}</h1><div>You teach ${CL.length} class(es) and ${nSub} subject(s).</div>`, '!bg-brand text-white border-b-4 border-gold');
+    if (!CL.length) return set(hero + none());
+    const ids = CL.map(c => c.id);
+    const [st, rs, at] = await Promise.all([
+      q('profiles', 'id,class_id', x => x.in('class_id', ids)),
+      q('results', 'student_id,subject_id', x => x.eq('term', TERM.term).eq('session', TERM.session)),
+      q('attendance', 'student_id,status', x => x.eq('date', today()))
+    ]);
+    const inC = c => st.filter(s => s.class_id == c).map(s => s.id);
+    const sets = A.map(a => { const m = inC(a.class_id); return { a, t: m.length, n: rs.filter(r => r.subject_id == a.subject_id && m.includes(r.student_id)).length }; });
+    const todo = sets.filter(s => s.n < s.t);
+    const att = CL.map(c => { const m = inC(c.id), rows = at.filter(x => m.includes(x.student_id)); return { c, taken: rows.length > 0, p: rows.filter(x => x.status == 'present').length, a: rows.filter(x => x.status == 'absent').length }; });
+    set(hero + `<div class="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">` +
+      stat('My classes', CL.length, CL.map(c => esc(c.name)).join(', ')) + stat('My subjects', nSub, 'Across your classes') +
+      stat('Results to enter', todo.length, 'Class and subject sets') + stat('Attendance today', `${att.filter(x => x.taken).length} of ${CL.length}`, 'Classes taken') + `</div>` +
+      `<div class="grid md:grid-cols-2 gap-5">` +
+      card(`<h3 class="font-head font-bold">Results still to enter</h3>` + (todo.length ? todo.map(s => `<div class="py-3 border-t first:border-0 border-slate-200"><div class="flex justify-between gap-2"><b>${esc(s.a.classes?.name)} · ${esc(s.a.subjects?.name)}</b><span class="text-xs text-slate-600">${s.n} of ${s.t} entered</span></div><div class="h-2.5 rounded-full bg-slate-200 my-2 overflow-hidden"><div class="h-full bg-brand" style="width:${s.t ? Math.round(s.n * 100 / s.t) : 0}%"></div></div>${btn('Enter results', `onclick="T.go('results',${s.a.class_id},${s.a.subject_id})"`)}</div>`).join('') : '<p class="text-slate-600 py-4">All results are entered for this term.</p>')) +
+      card(`<h3 class="font-head font-bold">Today’s attendance</h3>` + att.map(x => `<div class="flex items-center justify-between gap-2 py-3 border-t first:border-0 border-slate-200"><div><b>${esc(x.c.name)}</b><div class="text-xs text-slate-600">${x.taken ? `${x.p} present · ${x.a} absent` : 'Not taken yet'}</div></div>${x.taken ? tag('Taken') : btn('Take attendance', `onclick="T.go('attendance',${x.c.id})"`)}</div>`).join('')) + `</div>`);
+  };
+  T.go = (v, cid, sid) => { if (v == 'results') { R.cid = cid; R.sid = sid; } else AT.cid = cid; location.hash = '#' + v; };
+
+  // ---------- Enter Results ----------
+  const R = { cid: null, sid: null, term: TERM.term, session: TERM.session, rows: [] };
+  const prev = TERM.session.split('/').map(n => n - 1).join('/');
+  V.results = async () => {
+    const h = head('Enter Results', 'Type the scores. Total and grade update as you type.');
+    if (!CL.length) return set(h + none());
+    if (!CL.find(c => c.id == R.cid)) R.cid = CL[0].id;
+    const ss = subs(R.cid); if (!ss.find(s => s.id == R.sid)) R.sid = ss[0]?.id;
+    const terms = ['First', 'Second', 'Third'].map(t => `<option value="${t}"${t == R.term ? ' selected' : ''}>${t} Term</option>`).join('');
+    const sess = [TERM.session, prev].map(s => `<option${s == R.session ? ' selected' : ''}>${s}</option>`).join('');
+    set(h + card(`<div class="grid md:grid-cols-4 gap-3">${lab('Class', pick('rc', opts(CL, R.cid), 'T.pickRes()'))}${lab('Subject', pick('rs', opts(ss, R.sid), 'T.pickRes()'))}${lab('Term', pick('rt', terms, 'T.pickRes()'))}${lab('Session', pick('rn', sess, 'T.pickRes()'))}</div>`) + '<div id="rb"></div>');
+    await T.loadRes();
+  };
+  T.pickRes = () => {
+    const sameClass = R.cid == $('rc').value;
+    R.cid = Number($('rc').value); R.term = $('rt').value; R.session = $('rn').value;
+    R.sid = sameClass ? Number($('rs').value) : null;
+    V.results();
+  };
+  T.loadRes = async () => {
+    const box = $('rb'); box.innerHTML = '<p class="text-slate-600">Loading students…</p>';
+    try {
+      R.rows = R.sid ? await q('profiles', 'id,full_name,admission_number', x => x.eq('class_id', R.cid).order('full_name')) : [];
+      const ex = R.rows.length ? await q('results', 'student_id,ca_score,exam_score', x => x.eq('subject_id', R.sid).eq('term', R.term).eq('session', R.session).in('student_id', R.rows.map(r => r.id))) : [];
+      const by = Object.fromEntries(ex.map(r => [r.student_id, r]));
+      if (!R.sid) return box.innerHTML = empty('You are not assigned a subject in this class.');
+      if (!R.rows.length) return box.innerHTML = empty('There are no students in this class yet.');
+      const cell = (i, k, v, max) => `<input id="${k}-${i}" type="number" min="0" max="${max}" step="0.5" inputmode="decimal" value="${v ?? ''}" placeholder="0" oninput="T.calc(${i})" aria-label="${k == 'ca' ? 'CA' : 'Exam'} score for ${esc(R.rows[i].full_name)}" class="w-20 px-2 py-2 text-center rounded-lg border border-slate-300 bg-white text-ink">`;
+      box.innerHTML = card(`<div class="overflow-x-auto"><table class="w-full"><thead><tr><th class="${TH}">Student</th><th class="${TH}">CA (40)</th><th class="${TH}">Exam (60)</th><th class="${TH}">Total</th><th class="${TH}">Grade</th></tr></thead><tbody>` +
+        R.rows.map((s, i) => `<tr><td class="${TD}"><b>${esc(s.full_name)}</b><div class="text-xs text-slate-600">${esc(s.admission_number || '')}</div></td><td class="${TD}">${cell(i, 'ca', by[s.id]?.ca_score, 40)}<div id="er-${i}" class="text-[11px] font-semibold text-[#B45309]"></div></td><td class="${TD}">${cell(i, 'ex', by[s.id]?.exam_score, 60)}</td><td class="${TD} font-bold" id="tot-${i}">—</td><td class="${TD}" id="gr-${i}">—</td></tr>`).join('') + `</tbody></table></div>`) +
+        `<div class="flex flex-wrap items-center justify-between gap-3 mt-5"><span class="text-xs text-slate-600">${R.rows.length} students · Saving again updates the same rows</span>${btn('Save results', 'onclick="T.saveRes()"')}</div>`;
+      R.rows.forEach((_, i) => T.calc(i));
+    } catch (e) { box.innerHTML = empty('Could not load students: ' + esc(e.message)); }
+  };
+  const sc = i => { const c = $('ca-' + i).value.trim(), e = $('ex-' + i).value.trim(); return { c, e, cn: c === '' ? null : Number(c), en: e === '' ? null : Number(e) }; };
+  const badCA = n => n !== null && !(n >= 0 && n <= 40), badEx = n => n !== null && !(n >= 0 && n <= 60);
+  T.calc = i => {
+    const { cn, en } = sc(i), b1 = badCA(cn), b2 = badEx(en), ok = cn !== null && en !== null && !b1 && !b2;
+    $('ca-' + i).classList.toggle('border-[#B45309]', b1); $('ex-' + i).classList.toggle('border-[#B45309]', b2);
+    $('er-' + i).textContent = b1 ? 'CA must be 0 to 40' : b2 ? 'Exam must be 0 to 60' : '';
+    $('tot-' + i).textContent = ok ? cn + en : '—';
+    $('gr-' + i).textContent = ok ? grade(cn + en) : '—';
+  };
+  T.saveRes = async () => {
+    const rows = [], errs = [];
+    R.rows.forEach((s, i) => {
+      const { c, e, cn, en } = sc(i);
+      if (c === '' && e === '') return;
+      if (c === '' || e === '') return errs.push(`${s.full_name}: enter both the CA and the exam score`);
+      if (badCA(cn)) return errs.push(`${s.full_name}: CA must be 0 to 40`);
+      if (badEx(en)) return errs.push(`${s.full_name}: exam must be 0 to 60`);
+      rows.push({ student_id: s.id, subject_id: R.sid, term: R.term, session: R.session, ca_score: cn, exam_score: en });
+    });
+    if (errs.length) return notify(errs[0] + (errs.length > 1 ? ` (and ${errs.length - 1} more)` : ''), false);
+    if (!rows.length) return notify('Nothing to save yet. Enter some scores first.', false);
+    const { error } = await sb.from('results').upsert(rows, { onConflict: 'student_id,subject_id,term,session' });
+    if (error) return notify('Could not save results: ' + error.message, false);
+    notify(`Saved ${rows.length} result${rows.length > 1 ? 's' : ''}.`);
+  };
+
+  // ---------- Take Attendance ----------
+  const AT = { cid: null, date: today(), rows: [], st: {} };
+  V.attendance = async () => {
+    const h = head('Take Attendance', 'Mark who is in class.');
+    if (!CL.length) return set(h + none());
+    if (!CL.find(c => c.id == AT.cid)) AT.cid = CL[0].id;
+    set(h + card(`<div class="grid md:grid-cols-2 gap-3">${lab('Class', pick('ac', opts(CL, AT.cid), 'T.pickAtt()'))}${lab('Date', `<input id="ad" type="date" value="${AT.date}" onchange="T.pickAtt()" class="${INP}">`)}</div>`) + '<div id="ab"></div>');
+    await T.loadAtt();
+  };
+  T.pickAtt = () => { AT.cid = Number($('ac').value); AT.date = $('ad').value || today(); T.loadAtt(); };
+  T.loadAtt = async () => {
+    const box = $('ab'); box.innerHTML = '<p class="text-slate-600">Loading students…</p>';
+    try {
+      AT.rows = await q('profiles', 'id,full_name,admission_number', x => x.eq('class_id', AT.cid).order('full_name'));
+      const ex = AT.rows.length ? await q('attendance', 'student_id,status', x => x.eq('date', AT.date).in('student_id', AT.rows.map(r => r.id))) : [];
+      const by = Object.fromEntries(ex.map(r => [r.student_id, r.status]));
+      AT.st = Object.fromEntries(AT.rows.map(s => [s.id, by[s.id] || 'present']));
+      AT.saved = ex.length > 0;
+      T.drawAtt();
+    } catch (e) { box.innerHTML = empty('Could not load students: ' + esc(e.message)); }
+  };
+  T.drawAtt = () => {
+    const box = $('ab'); if (!AT.rows.length) return box.innerHTML = empty('There are no students in this class yet.');
+    const p = AT.rows.filter(s => AT.st[s.id] == 'present').length;
+    const sw = (id, s, t, on) => `<button type="button" onclick="T.setAtt('${id}','${t}')" class="px-3 py-2 text-sm font-semibold ${s == t ? on : 'bg-white text-slate-600'}">${t == 'present' ? 'Present' : 'Absent'}</button>`;
+    box.innerHTML = card(`<div class="flex flex-wrap items-center justify-between gap-3 mb-2"><span>${gr(p + ' present')} ${tag(AT.rows.length - p + ' absent')}${AT.saved ? ' <span class="text-xs text-slate-600">Already saved for this date</span>' : ''}</span>${btn('Mark all present', 'onclick="T.allPresent()"', 1)}</div>` +
+      AT.rows.map(s => `<div class="flex items-center justify-between gap-3 py-3 border-t border-slate-200"><div><b>${esc(s.full_name)}</b><div class="text-xs text-slate-600">${esc(s.admission_number || '')}</div></div><div class="inline-flex border border-slate-300 rounded-xl overflow-hidden" role="group" aria-label="Attendance for ${esc(s.full_name)}">${sw(s.id, AT.st[s.id], 'present', 'bg-brand text-white')}${sw(s.id, AT.st[s.id], 'absent', 'bg-gold text-ink')}</div></div>`).join('')) +
+      `<div class="flex flex-wrap items-center justify-between gap-3 mt-5"><span class="text-xs text-slate-600">${AT.rows.length} students · One row per student per date</span>${btn('Save attendance', 'onclick="T.saveAtt()"')}</div>`;
+  };
+  T.setAtt = (id, s) => { AT.st[id] = s; T.drawAtt(); };
+  T.allPresent = () => { AT.rows.forEach(s => AT.st[s.id] = 'present'); T.drawAtt(); };
+  T.saveAtt = async () => {
+    if (!AT.date) return notify('Pick a date first.', false);
+    const rows = AT.rows.map(s => ({ student_id: s.id, date: AT.date, status: AT.st[s.id] }));
+    const { error } = await sb.from('attendance').upsert(rows, { onConflict: 'student_id,date' });
+    if (error) return notify('Could not save attendance: ' + error.message, false);
+    AT.saved = true; T.drawAtt(); notify(`Attendance saved for ${rows.length} students.`);
+  };
+
+  // ---------- My Classes ----------
+  const MC = { cid: null, rows: [] };
+  V.classes = async () => {
+    const h = head('My Classes', 'Students in each class you teach');
+    if (!CL.length) return set(h + none());
+    if (!CL.find(c => c.id == MC.cid)) MC.cid = CL[0].id;
+    MC.rows = await q('profiles', 'id,full_name,admission_number,parent_phone', x => x.eq('class_id', MC.cid).order('full_name'));
+    const tabs = `<div class="flex gap-1.5 flex-wrap">${CL.map(c => `<button type="button" onclick="T.pickCls(${c.id})" class="px-4 py-2 rounded-xl border text-sm font-semibold ${c.id == MC.cid ? 'bg-brand text-white border-brand' : 'bg-white text-slate-600 border-slate-200'}">${esc(c.name)}</button>`).join('')}</div>`;
+    set(h + tabs + card(`<div class="flex flex-wrap items-center justify-between gap-3 mb-3"><h3 class="font-head font-bold">${esc(CL.find(c => c.id == MC.cid).name)} · ${MC.rows.length} students</h3><input oninput="T.filt(this.value)" placeholder="Search by name" aria-label="Search students" class="${INP} !mt-0 max-w-[220px]"></div><div class="overflow-x-auto"><table class="w-full"><thead><tr><th class="${TH}">#</th><th class="${TH}">Student</th><th class="${TH}">Parent phone</th></tr></thead><tbody id="mcb"></tbody></table></div>`));
+    T.filt('');
+  };
+  T.pickCls = id => { MC.cid = id; V.classes(); };
+  T.filt = v => {
+    const f = MC.rows.filter(s => s.full_name.toLowerCase().includes(v.toLowerCase()));
+    $('mcb').innerHTML = f.length ? f.map((s, i) => `<tr><td class="${TD}">${i + 1}</td><td class="${TD}"><b>${esc(s.full_name)}</b><div class="text-xs text-slate-600">${esc(s.admission_number || '')}</div></td><td class="${TD}">${esc(s.parent_phone || '—')}</td></tr>`).join('') : `<tr><td class="${TD} text-center text-slate-600" colspan="3">No students found.</td></tr>`;
+  };
+
+  UI.app({
+    role: 'Teacher', name, sub: 'Teacher', ini: name.split(' ').filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() || 'T',
+    items: [['dashboard', 'Dashboard', 'Home'], ['results', 'Enter Results', 'Results'], ['attendance', 'Take Attendance', 'Attendance'], ['classes', 'My Classes', 'Classes']],
+    bn: ['dashboard', 'results', 'attendance', 'classes'], views: V
+  });
+})();
+</script>
+</body>
+</html>

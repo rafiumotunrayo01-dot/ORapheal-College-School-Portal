@@ -172,7 +172,7 @@ async function route() {
 }
 
 (async () => {
-  U = await requireUser(); if (!U) return;
+  U = await requireRole('student'); if (!U) return;
   try { P = (await q('profiles', 'full_name,admission_number,parent_phone,class_id,classes(name)', x => x.eq('id', U.id)))[0]; } catch (e) { console.error(e); }
   P = P || { full_name: U.user_metadata?.full_name || 'Student' };
   cls = P.classes?.name || 'No class yet';

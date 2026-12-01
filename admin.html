@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin portal · ORapheal College</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+</head>
+<body class="font-body text-ink bg-page min-h-screen">
+<script>
+(async () => {
+  const { $, card, empty, head, stat, tag, gr, TH, TD, INP, btn, set, q } = UI;
+  const U = await requireRole('admin'); if (!U) return;
+  let me; try { me = (await q('profiles', 'full_name', x => x.eq('id', U.id)))[0]; } catch (e) { console.error(e); }
+  const name = me?.full_name || 'Administrator';
+  const V = {}, T = {}; window.T = T;
+  const lab = (t, f) => `<label class="text-xs font-medium text-slate-600">${t}${f}</label>`;
+  const opts = (L, v, all) => (all ? `<option value="">${all}</option>` : '') + L.map(x => `<option value="${esc(x.id)}"${x.id == v ? ' selected' : ''}>${esc(x.name)}</option>`).join('');
+  const sum = (L, k) => L.reduce((s, x) => s + Number(x[k]), 0);
+  const roleMap = async () => Object.fromEntries((await q('user_roles', 'user_id,role')).map(r => [r.user_id, r.role]));
+  const ann = x => `<div class="py-3 border-t first:border-0 border-slate-200"><div class="text-xs text-slate-600">${fdate(x.created_at)}</div><h3 class="font-head font-bold">${esc(x.title)}</h3><p class="text-slate-600">${esc(x.body)}</p></div>`;
+
+  // ---------- Dashboard ----------
+  V.dashboard = async () => {
+    const [roles, cl, fe, an] = await Promise.all([
+      q('user_roles', 'role'), q('classes', 'id'),
+      q('fees', 'amount_due,amount_paid', x => x.eq('term', TERM.term).eq('session', TERM.session)),
+      q('announcements', '*', x => x.order('created_at', { ascending: false }).limit(3))
+    ]);
+    const n = r => roles.filter(x => x.role == r).length, due = sum(fe, 'amount_due'), paid = sum(fe, 'amount_paid'), pct = due ? Math.round(paid * 100 / due) : 0;
+    set(card(`<div class="text-xs text-[#DCE6FF]">${TERM.term} Term, ${TERM.session}</div><h1 class="font-head font-extrabold text-2xl">Welcome, ${esc(name)}</h1><div>Here is how the school is doing this term.</div>`, '!bg-brand text-white border-b-4 border-gold') +
+      `<div class="grid grid-cols-3 gap-3 md:gap-4">${stat('Students', n('student'), 'Registered')}${stat('Teachers', n('teacher'), 'This term')}${stat('Classes', cl.length, 'In the school')}</div>` +
+      `<div class="grid md:grid-cols-2 gap-5">` +
+      card(`<div class="text-xs font-medium text-slate-600">Fees collected this term</div><div class="font-head font-extrabold text-3xl my-0.5">${naira(paid)}</div><div class="h-2.5 rounded-full bg-slate-200 my-2 overflow-hidden"><div class="h-full bg-brand" style="width:${pct}%"></div></div><div class="text-sm text-slate-600">${fe.length ? `${pct}% of ${naira(due)} due` : 'No fees set for this term yet'}</div>`) +
+      stat('Fees outstanding', naira(due - paid), fe.length ? `${100 - pct}% still to be paid` : 'No fees set yet', 'border-b-4 border-gold') + `</div>` +
+      card(`<div class="flex justify-between items-center"><h3 class="font-head font-bold">Latest announcements</h3><a href="#announcements" class="text-brand font-semibold">Manage</a></div>` + (an.length ? an.map(ann).join('') : '<p class="text-slate-600 py-4">No announcements yet.</p>')));
+  };
+
+  // ---------- Students ----------
+  const S = { rows: [], cls: [], q: '', cid: '', edit: null };
+  V.students = async () => {
+    const [p, r, c] = await Promise.all([q('profiles', 'id,full_name,admission_number,parent_phone,class_id', x => x.order('full_name')), roleMap(), q('classes', '*', x => x.order('id'))]);
+    S.rows = p.filter(x => r[x.id] == 'student'); S.cls = c; S.edit = null; T.drawStu();
+  };
+  T.drawStu = () => {
+    const e = S.edit && S.rows.find(s => s.id == S.edit);
+    const panel = e ? card(`<h3 class="font-head font-bold">Edit student</h3><div class="text-slate-600 mb-3">${esc(e.full_name)}</div>${lab('Class', `<select id="e-cls" class="${INP}">${opts(S.cls, e.class_id, 'No class')}</select>`)}<div class="h-3"></div>${lab('Admission number', `<input id="e-adm" value="${esc(e.admission_number || '')}" class="${INP}">`)}<div class="h-3"></div>${lab('Parent phone', `<input id="e-ph" type="tel" value="${esc(e.parent_phone || '')}" class="${INP}">`)}<div class="flex justify-between gap-2 mt-4">${btn('Cancel', 'onclick="T.editStu(null)"', 1)}${btn('Save changes', 'onclick="T.saveStu()"')}</div>`, 'outline outline-2 outline-brand') : '';
+    set(head('Students', `${S.rows.length} students`) + `<div class="grid ${e ? 'lg:grid-cols-[1fr_340px]' : ''} gap-5 items-start"><div class="space-y-5">` +
+      card(`<div class="grid md:grid-cols-2 gap-3">${lab('Search', `<input oninput="T.fStu(this.value)" value="${esc(S.q)}" placeholder="Search name or admission number" class="${INP}">`)}${lab('Class', `<select onchange="T.cStu(this.value)" class="${INP}">${opts(S.cls, S.cid, 'All classes')}</select>`)}</div>`) +
+      card(`<div class="overflow-x-auto"><table class="w-full"><thead><tr><th class="${TH}">Student</th><th class="${TH}">Admission no.</th><th class="${TH}">Class</th><th class="${TH}">Parent phone</th><th class="${TH}"></th></tr></thead><tbody id="sl"></tbody></table></div>`) + `</div>${panel}</div>`);
+    T.listStu();
+  };
+  T.listStu = () => {
+    const cn = id => S.cls.find(c => c.id == id)?.name;
+    const f = S.rows.filter(s => (!S.cid || s.class_id == S.cid) && (s.full_name + ' ' + (s.admission_number || '')).toLowerCase().includes(S.q.toLowerCase()));
+    $('sl').innerHTML = f.length ? f.map(s => `<tr class="${s.id == S.edit ? 'bg-[#EAF0FF]' : ''}"><td class="${TD}"><b>${esc(s.full_name)}</b></td><td class="${TD}">${esc(s.admission_number || '—')}</td><td class="${TD}">${cn(s.class_id) ? tag(esc(cn(s.class_id))) : '—'}</td><td class="${TD}">${esc(s.parent_phone || '—')}</td><td class="${TD} text-right">${btn('Edit', `onclick="T.editStu('${s.id}')"`, 1)}</td></tr>`).join('') : `<tr><td class="${TD} text-center text-slate-600" colspan="5">No students found.</td></tr>`;
+  };
+  T.fStu = v => { S.q = v; T.listStu(); };
+  T.cStu = v => { S.cid = v; T.listStu(); };
+  T.editStu = id => { S.edit = id; T.drawStu(); };
+  T.saveStu = async () => {
+    const v = { class_id: $('e-cls').value ? Number($('e-cls').value) : null, admission_number: $('e-adm').value.trim() || null, parent_phone: $('e-ph').value.trim() || null };
+    const { data, error } = await sb.from('profiles').update(v).eq('id', S.edit).select();
+    if (error) return notify('Could not save the student: ' + error.message, false);
+    if (!data.length) return notify('Nothing was saved. The database did not allow the change.', false);
+    Object.assign(S.rows.find(s => s.id == S.edit), v); S.edit = null; notify('Student updated.'); T.drawStu();
+  };
+
+  // ---------- Teachers ----------
+  const TC = { t: [], a: [], cls: [], sub: [], sel: null, c: new Set(), s: new Set() };
+  V.teachers = async () => {
+    const [p, r, a, c, s] = await Promise.all([q('profiles', 'id,full_name', x => x.order('full_name')), roleMap(), q('teacher_assignments', 'id,teacher_id,class_id,subject_id,classes(name),subjects(name)'), q('classes', '*', x => x.order('id')), q('subjects', '*', x => x.order('name'))]);
+    TC.t = p.filter(x => r[x.id] == 'teacher'); TC.a = a; TC.cls = c; TC.sub = s;
+    if (!TC.t.find(x => x.id == TC.sel)) TC.sel = null;
+    T.drawTea();
+  };
+  T.pickTea = id => { TC.sel = id; const m = TC.a.filter(a => a.teacher_id == id); TC.c = new Set(m.map(a => a.class_id)); TC.s = new Set(m.map(a => a.subject_id)); T.drawTea(); };
+  T.tog = (k, id) => { const s = TC[k]; s.has(id) ? s.delete(id) : s.add(id); T.drawTea(); };
+  T.drawTea = () => {
+    const uniq = (id, k, f) => [...new Set(TC.a.filter(a => a.teacher_id == id).map(a => a[f]?.name || a[k]))].join(', ') || '—';
+    const rows = TC.t.map(t => `<tr class="${t.id == TC.sel ? 'bg-[#EAF0FF]' : ''}"><td class="${TD}"><b>${esc(t.full_name)}</b></td><td class="${TD}">${esc(uniq(t.id, 'class_id', 'classes'))}</td><td class="${TD}">${esc(uniq(t.id, 'subject_id', 'subjects'))}</td><td class="${TD} text-right">${btn('Assign', `onclick="T.pickTea('${t.id}')"`, 1)}</td></tr>`).join('');
+    const chip = (k, x) => `<button type="button" onclick="T.tog('${k}',${x.id})" aria-pressed="${TC[k].has(x.id)}" class="px-3 py-1.5 mr-1.5 mb-2 rounded-full border text-sm ${TC[k].has(x.id) ? 'bg-[#EAF0FF] border-brand text-brand font-semibold' : 'bg-white border-slate-300 text-slate-600'}">${esc(x.name)}</button>`;
+    const sel = TC.t.find(t => t.id == TC.sel);
+    const asg = sel ? card(`<h3 class="font-head font-bold mb-3">Assign to ${esc(sel.full_name)}</h3><div class="text-xs font-medium text-slate-600 mb-1.5">Classes</div>${TC.cls.map(x => chip('c', x)).join('')}<div class="text-xs font-medium text-slate-600 my-1.5">Subjects</div>${TC.sub.map(x => chip('s', x)).join('')}<p class="text-xs text-slate-600 mb-3">The teacher teaches every chosen subject in every chosen class.</p>${btn('Save assignments', 'onclick="T.saveAsg()"')}`, 'outline outline-2 outline-brand') : '';
+    const pro = card(`<h3 class="font-head font-bold">Promote a user to teacher</h3><p class="text-slate-600 text-sm mb-3">The person must already have a portal account.</p>${lab('Email address', `<input id="pe" type="email" placeholder="name@example.com" class="${INP}">`)}<div class="mt-3">${btn('Promote to teacher', 'onclick="T.promote()"')}</div>`);
+    set(head('Teachers', `${TC.t.length} teachers`) + `<div class="grid lg:grid-cols-[1fr_360px] gap-5 items-start">` +
+      card(`<div class="overflow-x-auto"><table class="w-full"><thead><tr><th class="${TH}">Teacher</th><th class="${TH}">Classes</th><th class="${TH}">Subjects</th><th class="${TH}"></th></tr></thead><tbody>${rows || `<tr><td class="${TD} text-center text-slate-600" colspan="4">No teachers yet. Promote a user below.</td></tr>`}</tbody></table></div>`) +
+      `<div class="space-y-5">${asg}${pro}</div></div>`);
+  };
+  T.saveAsg = async () => {
+    const key = (c, s) => c + '-' + s, have = TC.a.filter(a => a.teacher_id == TC.sel), want = [];
+    TC.c.forEach(c => TC.s.forEach(s => want.push({ teacher_id: TC.sel, class_id: c, subject_id: s })));
+    const hk = new Set(have.map(a => key(a.class_id, a.subject_id))), wk = new Set(want.map(w => key(w.class_id, w.subject_id)));
+    const add = want.filter(w => !hk.has(key(w.class_id, w.subject_id))), del = have.filter(a => !wk.has(key(a.class_id, a.subject_id))).map(a => a.id);
+    if (add.length) { const { error } = await sb.from('teacher_assignments').insert(add); if (error) return notify('Could not add assignments: ' + error.message, false); }
+    if (del.length) { const { error } = await sb.from('teacher_assignments').delete().in('id', del); if (error) return notify('Could not remove assignments: ' + error.message, false); }
+    notify(`Assignments saved (${add.length} added, ${del.length} removed).`);
+    const keep = TC.sel; await V.teachers(); TC.sel = keep; T.pickTea(keep);
+  };
+  T.promote = async () => {
+    const email = $('pe').value.trim().toLowerCase();
+    if (!email) return notify('Enter an email address first.', false);
+    const { error } = await sb.rpc('promote_to_teacher', { target_email: email });
+    if (error) return notify('Could not promote this user: ' + error.message, false);
+    notify(email + ' is now a teacher.'); V.teachers();
+  };
+
+  // ---------- Classes and Subjects ----------
+  const NM = { classes: {}, subjects: {} };
+  V.cs = async () => {
+    const [c, s] = await Promise.all([q('classes', '*', x => x.order('id')), q('subjects', '*', x => x.order('name'))]);
+    const list = (tb, title, L, one) => { NM[tb] = Object.fromEntries(L.map(x => [x.id, x.name]));
+      return card(`<h3 class="font-head font-bold mb-2">${title}</h3>` + (L.length ? L.map(x => `<div class="flex items-center justify-between gap-3 py-3 border-t first:border-0 border-slate-200"><b>${esc(x.name)}</b><span class="flex gap-2">${btn('Rename', `onclick="T.ren('${tb}',${x.id})"`, 1)}${btn('Remove', `onclick="T.del('${tb}',${x.id})"`, 2)}</span></div>`).join('') : '<p class="text-slate-600 py-4">None yet.</p>') +
+        `<div class="flex gap-2 mt-4"><input id="add-${tb}" placeholder="New ${one} name" aria-label="New ${one} name" class="${INP} !mt-0">${btn('Add', `onclick="T.add('${tb}')"`)}</div>`); };
+    set(head('Classes and Subjects', 'Add, rename and remove') + `<div class="grid md:grid-cols-2 gap-5">${list('classes', 'Classes', c, 'class')}${list('subjects', 'Subjects', s, 'subject')}</div><p class="text-xs text-slate-600">Removing a class leaves its students without a class. A subject with results cannot be removed.</p>`);
+  };
+  T.add = async tb => {
+    const n = $('add-' + tb).value.trim(); if (!n) return notify('Type a name first.', false);
+    const { error } = await sb.from(tb).insert({ name: n });
+    if (error) return notify('Could not add: ' + error.message, false);
+    notify(`Added “${n}”.`); V.cs();
+  };
+  T.ren = async (tb, id) => {
+    const old = NM[tb][id], n = (prompt('New name', old) || '').trim(); if (!n || n == old) return;
+    const { data, error } = await sb.from(tb).update({ name: n }).eq('id', id).select();
+    if (error) return notify('Could not rename: ' + error.message, false);
+    if (!data.length) return notify('Nothing was renamed. The database did not allow the change.', false);
+    notify(`Renamed to “${n}”.`); V.cs();
+  };
+  T.del = async (tb, id) => {
+    if (!confirm(`Remove “${NM[tb][id]}”? This cannot be undone.`)) return;
+    const { data, error } = await sb.from(tb).delete().eq('id', id).select();
+    if (error) return notify('Could not remove: ' + error.message, false);
+    if (!data.length) return notify('Nothing was removed. The database did not allow the change.', false);
+    notify('Removed.'); V.cs();
+  };
+
+  // ---------- Fees ----------
+  const F = { rows: [], cls: [], q: '', cid: '', owing: true, sel: null };
+  V.fees = async () => {
+    const [p, r, c, f] = await Promise.all([q('profiles', 'id,full_name,class_id', x => x.order('full_name')), roleMap(), q('classes', '*', x => x.order('id')), q('fees', '*', x => x.eq('term', TERM.term).eq('session', TERM.session))]);
+    F.cls = c; F.rows = p.filter(x => r[x.id] == 'student').map(s => ({ s, f: f.find(x => x.student_id == s.id) || null })); T.drawFees();
+  };
+  const bal = f => f ? Math.round((Number(f.amount_due) - Number(f.amount_paid)) * 100) / 100 : 0;
+  T.drawFees = () => {
+    const cur = F.sel && F.rows.find(x => x.s.id == F.sel);
+    const panel = cur ? card(`<h3 class="font-head font-bold">${esc(cur.s.full_name)}</h3><div class="text-slate-600 mb-3">${cur.f ? `Due ${naira(cur.f.amount_due)} · Paid ${naira(cur.f.amount_paid)} · Balance ${naira(bal(cur.f))}` : 'No fee set for this term yet'}</div>${lab('Amount due (₦)', `<input id="f-due" type="number" min="0" step="0.01" value="${cur.f ? cur.f.amount_due : ''}" class="${INP}">`)}<div class="mt-2">${btn('Save amount due', 'onclick="T.saveDue()"', 1)}</div><div class="h-4"></div>${lab('Record a payment (₦)', `<input id="f-pay" type="number" min="0" step="0.01" placeholder="0" class="${INP}">`)}<div class="mt-2 flex gap-2">${btn('Record payment', 'onclick="T.pay()"')}${btn('Close', 'onclick="T.selFee(null)"', 1)}</div>`, 'outline outline-2 outline-brand') : '';
+    set(head('Fees', `${TERM.term} Term, ${TERM.session}`) + `<div class="grid ${cur ? 'lg:grid-cols-[1fr_340px]' : ''} gap-5 items-start"><div class="space-y-5">` +
+      card(`<div class="grid md:grid-cols-3 gap-3 items-end">${lab('Search', `<input oninput="T.fFee(this.value)" value="${esc(F.q)}" placeholder="Search student" class="${INP}">`)}${lab('Class', `<select onchange="T.cFee(this.value)" class="${INP}">${opts(F.cls, F.cid, 'All classes')}</select>`)}<label class="flex items-center gap-2 font-semibold text-sm pb-2.5"><input type="checkbox" ${F.owing ? 'checked' : ''} onchange="T.oFee(this.checked)" class="w-5 h-5 accent-[#0745f5]">Owing only</label></div>`) +
+      card(`<div id="fs" class="flex flex-wrap justify-between gap-2 mb-2"></div><div class="overflow-x-auto"><table class="w-full"><thead><tr><th class="${TH}">Student</th><th class="${TH}">Class</th><th class="${TH} text-right">Due</th><th class="${TH} text-right">Paid</th><th class="${TH} text-right">Balance</th><th class="${TH}"></th></tr></thead><tbody id="fl"></tbody></table></div>`) + `</div>${panel}</div>`);
+    T.listFees();
+  };
+  T.listFees = () => {
+    const cn = id => F.cls.find(c => c.id == id)?.name;
+    const f = F.rows.filter(x => (!F.cid || x.s.class_id == F.cid) && x.s.full_name.toLowerCase().includes(F.q.toLowerCase()) && (!F.owing || bal(x.f) > 0));
+    $('fs').innerHTML = `<h3 class="font-head font-bold">${f.length} student${f.length == 1 ? '' : 's'}${F.owing ? ' owing' : ''}</h3><span class="text-xs text-slate-600">${naira(f.reduce((s, x) => s + bal(x.f), 0))} outstanding</span>`;
+    $('fl').innerHTML = f.length ? f.map(x => `<tr class="${x.s.id == F.sel ? 'bg-[#EAF0FF]' : ''}"><td class="${TD}"><b>${esc(x.s.full_name)}</b></td><td class="${TD}">${cn(x.s.class_id) ? tag(esc(cn(x.s.class_id))) : '—'}</td><td class="${TD} text-right">${x.f ? naira(x.f.amount_due) : 'Not set'}</td><td class="${TD} text-right">${x.f ? naira(x.f.amount_paid) : '—'}</td><td class="${TD} text-right font-bold">${x.f ? naira(bal(x.f)) : '—'}</td><td class="${TD} text-right">${btn('Manage', `onclick="T.selFee('${x.s.id}')"`, 1)}</td></tr>`).join('') : `<tr><td class="${TD} text-center text-slate-600" colspan="6">No students match.</td></tr>`;
+  };
+  T.fFee = v => { F.q = v; T.listFees(); };
+  T.cFee = v => { F.cid = v; T.listFees(); };
+  T.oFee = v => { F.owing = v; T.listFees(); };
+  T.selFee = id => { F.sel = id; T.drawFees(); };
+  T.saveDue = async () => {
+    const v = $('f-due').value; if (v === '' || Number(v) < 0) return notify('Enter an amount due of zero or more.', false);
+    const { data, error } = await sb.from('fees').upsert({ student_id: F.sel, term: TERM.term, session: TERM.session, amount_due: Number(v) }, { onConflict: 'student_id,term,session' }).select();
+    if (error) return notify('Could not save the amount due: ' + error.message, false);
+    F.rows.find(x => x.s.id == F.sel).f = data[0]; notify('Amount due saved.'); T.drawFees();
+  };
+  T.pay = async () => {
+    const cur = F.rows.find(x => x.s.id == F.sel), a = Number($('f-pay').value);
+    if (!cur.f) return notify('Set the amount due first.', false);
+    if (!(a > 0)) return notify('Enter a payment greater than zero.', false);
+    if (a > bal(cur.f)) return notify(`That is more than the balance of ${naira(bal(cur.f))}.`, false);
+    const { data, error } = await sb.from('fees').update({ amount_paid: Number(cur.f.amount_paid) + a }).eq('id', cur.f.id).select();
+    if (error) return notify('Could not record the payment: ' + error.message, false);
+    if (!data.length) return notify('Nothing was saved. The database did not allow the change.', false);
+    cur.f = data[0]; notify(`Payment of ${naira(a)} recorded. New balance ${naira(bal(cur.f))}.`); T.drawFees();
+  };
+
+  // ---------- Announcements ----------
+  const AN = { rows: [], edit: null };
+  V.announcements = async () => { AN.rows = await q('announcements', '*', x => x.order('created_at', { ascending: false })); AN.edit = null; T.drawAnn(); };
+  T.drawAnn = () => {
+    const item = x => x.id == AN.edit
+      ? `<div class="py-3 border-t first:border-0 border-slate-200">${lab('Title', `<input id="ea-t" value="${esc(x.title)}" class="${INP}">`)}<div class="h-3"></div>${lab('Message', `<textarea id="ea-b" rows="3" class="${INP}">${esc(x.body)}</textarea>`)}<div class="flex justify-end gap-2 mt-3">${btn('Cancel', 'onclick="T.editAnn(null)"', 1)}${btn('Save changes', `onclick="T.saveAnn(${x.id})"`)}</div></div>`
+      : `<div class="py-3 border-t first:border-0 border-slate-200"><div class="flex flex-wrap items-center justify-between gap-2"><span class="text-xs text-slate-600">${fdate(x.created_at)}</span><span class="flex gap-2">${btn('Edit', `onclick="T.editAnn(${x.id})"`, 1)}${btn('Delete', `onclick="T.delAnn(${x.id})"`, 2)}</span></div><h3 class="font-head font-bold">${esc(x.title)}</h3><p class="text-slate-600">${esc(x.body)}</p></div>`;
+    set(head('Announcements', 'Write, edit and delete notices') +
+      card(`<h3 class="font-head font-bold mb-3">Write a notice</h3>${lab('Title', `<input id="na-t" placeholder="Notice title" class="${INP}">`)}<div class="h-3"></div>${lab('Message', `<textarea id="na-b" rows="3" placeholder="Write the notice here" class="${INP}"></textarea>`)}<div class="mt-3">${btn('Post notice', 'onclick="T.postAnn()"')}</div>`) +
+      card(`<h3 class="font-head font-bold">Posted notices</h3>` + (AN.rows.length ? AN.rows.map(item).join('') : '<p class="text-slate-600 py-4">No announcements yet.</p>')));
+  };
+  T.editAnn = id => { AN.edit = id; T.drawAnn(); };
+  T.postAnn = async () => {
+    const t = $('na-t').value.trim(), b = $('na-b').value.trim(); if (!t || !b) return notify('Add a title and a message.', false);
+    const { error } = await sb.from('announcements').insert({ title: t, body: b });
+    if (error) return notify('Could not post the notice: ' + error.message, false);
+    notify('Notice posted.'); V.announcements();
+  };
+  T.saveAnn = async id => {
+    const t = $('ea-t').value.trim(), b = $('ea-b').value.trim(); if (!t || !b) return notify('Add a title and a message.', false);
+    const { data, error } = await sb.from('announcements').update({ title: t, body: b }).eq('id', id).select();
+    if (error) return notify('Could not save the notice: ' + error.message, false);
+    if (!data.length) return notify('Nothing was saved. The database did not allow the change.', false);
+    notify('Notice updated.'); V.announcements();
+  };
+  T.delAnn = async id => {
+    if (!confirm('Delete this notice? This cannot be undone.')) return;
+    const { data, error } = await sb.from('announcements').delete().eq('id', id).select();
+    if (error) return notify('Could not delete the notice: ' + error.message, false);
+    if (!data.length) return notify('Nothing was deleted. The database did not allow the change.', false);
+    notify('Notice deleted.'); V.announcements();
+  };
+
+  UI.app({
+    role: 'Admin', name, sub: 'Administrator', ini: name.split(' ').filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() || 'A',
+    items: [['dashboard', 'Dashboard', 'Home'], ['students', 'Students', 'Students'], ['teachers', 'Teachers', 'Teachers'], ['cs', 'Classes & Subjects', 'Classes'], ['fees', 'Fees', 'Fees'], ['announcements', 'Announcements', 'Notices']],
+    bn: ['dashboard', 'students', 'teachers', 'fees', 'cs'], notices: 'announcements', views: V
+  });
+})();
+</script>
+</body>
+</html>

@@ -48,7 +48,14 @@ document.getElementById('f').onsubmit = async e => {
     msg(/confirm/i.test(error.message) ? 'Please confirm your email first, using the link we sent you.' : 'Wrong email or password. Please try again.');
     return;
   }
-  location.href = 'portal.html';
+  const role = await getRole();
+  if (!HOME[role]) {
+    await sb.auth.signOut();
+    go.disabled = false; go.textContent = 'Log in';
+    msg('Your account has no role yet. Please contact the school office.');
+    return;
+  }
+  location.href = HOME[role];
 };
 
 document.getElementById('forgot').onclick = async () => {
